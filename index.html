@@ -1,0 +1,965 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>QR-Laboratory v2.0</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+    --bg:#06060c;--surface:#0b0b14;--card:#10101e;--card2:#141426;
+    --border:#1a1a30;--border-lt:#24243e;
+    --fg:#d0d0e2;--fg2:#a0a0b8;--muted:#48486a;
+    --accent:#44ff44;--accent-dim:rgba(68,255,68,.1);--accent-bd:rgba(68,255,68,.3);
+    --amber:#e8a820;--amber-dim:rgba(232,168,32,.1);--amber-bd:rgba(232,168,32,.3);
+    --red:#ff4455
+}
+html{font-size:15px}
+body{
+    font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--fg);
+    min-height:100vh;
+    background-image:
+        linear-gradient(rgba(68,255,68,.012) 1px,transparent 1px),
+        linear-gradient(90deg,rgba(68,255,68,.012) 1px,transparent 1px);
+    background-size:40px 40px
+}
+.app{max-width:860px;margin:0 auto;padding:20px 16px 48px}
+header{margin-bottom:20px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.logo{
+    font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:1.15rem;
+    letter-spacing:.04em;color:var(--fg);
+    border:1px solid var(--accent-bd);padding:3px 10px;border-radius:4px;
+    background:var(--accent-dim)
+}
+.logo span{color:var(--accent);font-weight:400;font-size:.8rem;margin-left:4px}
+.tagline{color:var(--muted);font-size:.75rem;letter-spacing:.02em}
+.workspace{display:flex;gap:18px;justify-content:center;align-items:flex-start}
+.vp-col{flex-shrink:0}
+
+/* === Canvas Frame === */
+.canvas-frame{
+    width:500px;height:500px;border:1px solid var(--border);border-radius:6px;
+    overflow:hidden;background:#000;position:relative;
+    box-shadow:0 0 40px rgba(0,0,0,.5),inset 0 0 60px rgba(0,0,0,.3)
+}
+.canvas-frame.drop-over{border-color:var(--accent);box-shadow:0 0 20px var(--accent-dim)}
+.canvas-frame.glow{box-shadow:0 0 30px rgba(68,255,68,.08),0 0 60px rgba(0,0,0,.4)}
+#mainCanvas{
+    display:block;width:500px;height:500px;
+    transition:transform .2s ease;transform-origin:center center
+}
+.empty-msg{
+    position:absolute;inset:0;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;color:var(--muted);gap:10px;
+    pointer-events:none;text-align:center
+}
+.empty-msg.hidden{display:none}
+.empty-icon{
+    width:52px;height:52px;border:2px dashed var(--border-lt);border-radius:8px;
+    display:flex;align-items:center;justify-content:center;font-size:1.4rem;color:var(--border-lt)
+}
+.empty-msg p{font-size:.78rem;line-height:1.6}
+.empty-msg kbd{
+    background:var(--card);border:1px solid var(--border);border-radius:3px;
+    padding:1px 5px;font-size:.72rem;font-family:'Space Grotesk',sans-serif;color:var(--fg2)
+}
+
+/* === Debug Grid === */
+.debug-section{margin-top:10px}
+.debug-label{
+    font-family:'Space Grotesk',sans-serif;font-size:.65rem;font-weight:600;
+    color:var(--muted);letter-spacing:.08em;margin-bottom:5px;
+    display:flex;align-items:center;gap:6px
+}
+.debug-label .dot{width:5px;height:5px;border-radius:50%;background:var(--muted)}
+#debugCanvas{
+    display:block;border:1px solid var(--border);border-radius:4px;
+    cursor:default;background:#000
+}
+
+/* === Sidebar === */
+.sidebar{width:300px;display:flex;flex-direction:column;gap:10px;flex-shrink:0}
+.panel{
+    background:var(--card);border:1px solid var(--border);border-radius:6px;
+    padding:12px 14px
+}
+.panel-title{
+    font-family:'Space Grotesk',sans-serif;font-size:.65rem;font-weight:700;
+    color:var(--muted);letter-spacing:.1em;margin-bottom:8px
+}
+
+/* Channel buttons */
+.ch-btns{display:flex;gap:4px}
+.ch-btn{
+    flex:1;font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:.78rem;
+    padding:6px 0;border:1px solid var(--border);border-radius:5px;
+    background:var(--surface);color:var(--muted);cursor:pointer;
+    transition:all .15s;text-align:center
+}
+.ch-btn:hover{background:var(--card2);color:var(--fg2)}
+.ch-btn.active{color:var(--fg);border-color:var(--accent-bd);background:var(--accent-dim)}
+.ch-btn.ch-r.active{border-color:rgba(255,59,59,.3);background:rgba(255,59,59,.06);color:#ff3b3b}
+.ch-btn.ch-g.active{border-color:rgba(34,232,92,.3);background:rgba(34,232,92,.06);color:#22e85c}
+.ch-btn.ch-b.active{border-color:rgba(59,139,255,.3);background:rgba(59,139,255,.06);color:#3b8bff}
+
+/* Threshold */
+.thresh-row{display:flex;align-items:center;gap:10px}
+.thresh-slider{
+    flex:1;-webkit-appearance:none;appearance:none;height:4px;border-radius:2px;
+    background:var(--border);outline:none;cursor:pointer
+}
+.thresh-slider::-webkit-slider-thumb{
+    -webkit-appearance:none;width:16px;height:16px;border-radius:50%;
+    background:var(--accent);border:2px solid var(--bg);cursor:pointer;
+    box-shadow:0 0 8px rgba(68,255,68,.3)
+}
+.thresh-slider::-moz-range-thumb{
+    width:14px;height:14px;border-radius:50%;
+    background:var(--accent);border:2px solid var(--bg);cursor:pointer
+}
+.thresh-slider.disabled{opacity:.3;pointer-events:none}
+.thresh-val{
+    font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:.9rem;
+    color:var(--accent);min-width:30px;text-align:right
+}
+
+/* Toggles */
+.opt-row{display:flex;align-items:center;justify-content:space-between;padding:4px 0}
+.opt-row span{font-size:.78rem;color:var(--fg2)}
+.toggle-btn{
+    font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:.65rem;
+    padding:3px 10px;border-radius:3px;cursor:pointer;
+    border:1px solid var(--border);background:var(--surface);color:var(--muted);
+    transition:all .15s;min-width:36px;text-align:center
+}
+.toggle-btn.on{background:var(--accent-dim);border-color:var(--accent-bd);color:var(--accent)}
+.opt-info{
+    font-family:'Space Grotesk',sans-serif;font-size:.62rem;color:var(--muted);
+    margin-top:2px;opacity:.7
+}
+
+/* Zoom */
+.zoom-row{display:flex;align-items:center;gap:6px}
+.zoom-btn{
+    width:34px;height:30px;display:flex;align-items:center;justify-content:center;
+    border:1px solid var(--border);border-radius:5px;background:var(--surface);
+    color:var(--fg2);cursor:pointer;font-size:1rem;font-family:'Space Grotesk',sans-serif;
+    transition:all .15s
+}
+.zoom-btn:hover{background:var(--card2);border-color:var(--border-lt)}
+.zoom-btn:active{transform:scale(.95)}
+.zoom-lvl{
+    flex:1;text-align:center;font-family:'Space Grotesk',sans-serif;
+    font-weight:600;font-size:.82rem;color:var(--fg)
+}
+.zoom-reset{font-size:.6rem;letter-spacing:.03em;width:auto;padding:0 10px}
+
+/* Result */
+.result-box{
+    min-height:40px;padding:8px 10px;border:1px solid var(--border);border-radius:4px;
+    background:var(--surface);font-size:.8rem;color:var(--muted);word-break:break-all;
+    line-height:1.5;margin-bottom:8px;transition:border-color .3s
+}
+.result-box.has-data{border-color:var(--accent-bd);color:var(--fg)}
+.copy-btn{
+    width:100%;font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:.72rem;
+    padding:6px;border:1px solid var(--border);border-radius:4px;
+    background:var(--surface);color:var(--muted);cursor:pointer;transition:all .15s
+}
+.copy-btn:hover{background:var(--card2);color:var(--fg2)}
+.copy-btn:disabled{opacity:.3;pointer-events:none}
+
+/* Info grid */
+.info-grid{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-size:.74rem}
+.info-label{color:var(--muted)}
+.info-value{color:var(--fg2);font-family:'Space Grotesk',sans-serif;font-weight:600;text-align:right}
+.info-value.found{color:var(--accent)}
+
+/* Toast */
+.toast{
+    position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(16px);
+    background:var(--card2);border:1px solid var(--accent-bd);
+    padding:8px 20px;border-radius:6px;color:var(--accent);
+    font-family:'Space Grotesk',sans-serif;font-size:.8rem;font-weight:600;
+    opacity:0;transition:all .25s ease;pointer-events:none;z-index:100;
+    box-shadow:0 8px 32px rgba(0,0,0,.5)
+}
+.toast.visible{opacity:1;transform:translateX(-50%) translateY(0)}
+
+@media(prefers-reduced-motion:reduce){
+    #mainCanvas{transition:none}
+    .toast{transition:opacity .1s}
+}
+@media(max-width:860px){
+    .workspace{flex-direction:column;align-items:center}
+    .sidebar{width:500px;max-width:100%}
+}
+@media(max-width:540px){
+    .canvas-frame,#mainCanvas{width:100%;height:auto;aspect-ratio:1}
+    .sidebar{width:100%}
+}
+</style>
+</head>
+<body>
+<div class="app">
+    <header>
+        <div class="logo">QR-LABORATORY<span>v2.0</span></div>
+        <p class="tagline">Precision QR Analysis Stand</p>
+    </header>
+
+    <div class="workspace">
+        <div class="vp-col">
+            <div class="canvas-frame" id="canvasFrame">
+                <canvas id="mainCanvas" width="500" height="500"></canvas>
+                <div class="empty-msg" id="emptyMsg">
+                    <div class="empty-icon">+</div>
+                    <p>Перетащите фото или вставьте из буфера<br><kbd>Ctrl+V</kbd></p>
+                </div>
+            </div>
+            <div class="debug-section">
+                <div class="debug-label"><span class="dot"></span>THRESHOLD MATRIX</div>
+                <canvas id="debugCanvas" height="80"></canvas>
+            </div>
+        </div>
+
+        <aside class="sidebar">
+            <div class="panel">
+                <div class="panel-title">CHANNEL</div>
+                <div class="ch-btns">
+                    <button class="ch-btn active" data-ch="color">Color</button>
+                    <button class="ch-btn ch-r" data-ch="r">R</button>
+                    <button class="ch-btn ch-g" data-ch="g">G</button>
+                    <button class="ch-btn ch-b" data-ch="b">B</button>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-title">THRESHOLD</div>
+                <div class="thresh-row">
+                    <input type="range" class="thresh-slider" id="threshSlider" min="0" max="255" value="128">
+                    <span class="thresh-val" id="threshVal">128</span>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-title">OPTIONS</div>
+                <div class="opt-row">
+                    <span>Adaptive Threshold</span>
+                    <button class="toggle-btn" id="adaptiveBtn">OFF</button>
+                </div>
+                <div class="opt-info" id="adaptiveInfo">Block 15×15, C = 10</div>
+                <div class="opt-row" style="margin-top:6px">
+                    <span>Inversion</span>
+                    <button class="toggle-btn" id="inversionBtn">OFF</button>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-title">ZOOM</div>
+                <div class="zoom-row">
+                    <button class="zoom-btn" id="zoomOut">&minus;</button>
+                    <span class="zoom-lvl" id="zoomLvl">1.0×</span>
+                    <button class="zoom-btn" id="zoomIn">+</button>
+                    <button class="zoom-btn zoom-reset" id="zoomReset">RESET</button>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-title">DECODED RESULT</div>
+                <div class="result-box" id="resultBox"><span style="color:var(--muted)">No data</span></div>
+                <button class="copy-btn" id="copyBtn" disabled>Copy to Clipboard</button>
+            </div>
+
+            <div class="panel">
+                <div class="panel-title">IMAGE INFO</div>
+                <div class="info-grid">
+                    <span class="info-label">Size</span><span class="info-value" id="infoSize">&mdash;</span>
+                    <span class="info-label">Channel</span><span class="info-value" id="infoCh">&mdash;</span>
+                    <span class="info-label">Status</span><span class="info-value" id="infoStatus">Idle</span>
+                </div>
+            </div>
+        </aside>
+    </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+'use strict';
+
+/* =============================================
+   КОНСТАНТЫ
+   ============================================= */
+var CHS = ['r','g','b'];
+var CH_NAMES = {r:'Red',g:'Green',b:'Blue'};
+var CH_CSS = {r:'ch-r',g:'ch-g',b:'ch-b'};
+var CH_HEX = {r:'#ff3b3b',g:'#22e85c',b:'#3b8bff'};
+var DEBUG_TH = [40,70,100,130,160,190,220,250];
+var ZOOMS = [1,1.5,2,2.5,3,4,5];
+var ADAPT_BLOCK = 15;
+var ADAPT_C = 10;
+var GRID_N = 10; // Перспективная сетка 10×10
+
+/* =============================================
+   DOM
+   ============================================= */
+var mainCvs = document.getElementById('mainCanvas');
+var mainCtx = mainCvs.getContext('2d');
+var canvasFrame = document.getElementById('canvasFrame');
+var emptyMsg = document.getElementById('emptyMsg');
+var debugCvs = document.getElementById('debugCanvas');
+var debugCtx = debugCvs.getContext('2d');
+var threshSlider = document.getElementById('threshSlider');
+var threshValEl = document.getElementById('threshVal');
+var adaptiveBtn = document.getElementById('adaptiveBtn');
+var adaptiveInfo = document.getElementById('adaptiveInfo');
+var inversionBtn = document.getElementById('inversionBtn');
+var zoomLvlEl = document.getElementById('zoomLvl');
+var resultBox = document.getElementById('resultBox');
+var copyBtn = document.getElementById('copyBtn');
+var infoSize = document.getElementById('infoSize');
+var infoCh = document.getElementById('infoCh');
+var infoStatus = document.getElementById('infoStatus');
+var toastEl = document.getElementById('toast');
+var fileInput = document.createElement('input');
+fileInput.type='file'; fileInput.hidden=true; fileInput.accept='image/*';
+document.body.appendChild(fileInput);
+
+/* =============================================
+   СОСТОЯНИЕ
+   ============================================= */
+var imgLoaded = false;
+var selectedCh = 'color';
+var threshold = 128;
+var adaptiveOn = false;
+var inversionOn = false;
+var zoomIdx = 0;
+var zoomLevel = 1;
+
+// Размеры анализа
+var aW = 0, aH = 0;
+// Смещение для центрирования в 500×500
+var dX = 0, dY = 0, dW = 0, dH = 0, sX = 1, sY = 1;
+
+// Буферы (переиспользуемые)
+var grayVals = null;   // Float64Array, aW*aH — значения канала
+var integral  = null;   // Float64Array, aW*aH — интегральное изображение
+var binBuf    = null;   // Uint8ClampedArray, aW*aH*4 — RGBA бинаризация
+var binImg    = null;   // ImageData поверх binBuf
+var grayBuf   = null;   // Uint8ClampedArray, aW*aH*4 — RGBA грейскейл для показа
+var grayImg   = null;   // ImageData поверх grayBuf
+
+// Кэш каналов
+var grayCache = {r:null,g:null,b:null};
+
+// Offscreen для промежуточных операций
+var offCvs = document.createElement('canvas');
+var offCtx = offCvs.getContext('2d',{willReadFrequently:true});
+
+// Результаты
+var chResults = {r:null,g:null,b:null};
+var debugWins = new Array(DEBUG_TH.length).fill(false);
+
+/* =============================================
+   БУФЕРЫ: выделение / пересоздание
+   ============================================= */
+function allocBuffers(){
+    var px = aW*aH;
+    grayVals = new Float64Array(px);
+    integral  = new Float64Array(px);
+    binBuf    = new Uint8ClampedArray(px*4);
+    binImg    = new ImageData(binBuf, aW, aH);
+    grayBuf   = new Uint8ClampedArray(px*4);
+    grayImg   = new ImageData(grayBuf, aW, aH);
+    offCvs.width = aW; offCvs.height = aH;
+    grayCache = {r:null,g:null,b:null};
+}
+
+/* =============================================
+   ЗАГРУЗКА ИЗОБРАЖЕНИЯ
+   ============================================= */
+function handleFile(file){
+    if(!file||!file.type.startsWith('image/')) return;
+    var reader = new FileReader();
+    reader.onload = function(e){
+        var img = new Image();
+        img.onload = function(){
+            // Масштабирование до 500×500 max
+            var maxD = 500;
+            aW = img.width; aH = img.height;
+            if(aW>maxD||aH>maxD){
+                var r = Math.min(maxD/aW, maxD/aH);
+                aW = Math.round(aW*r); aH = Math.round(aH*r);
+            }
+            aW = Math.max(1,aW); aH = Math.max(1,aH);
+
+            offCvs.width = aW; offCvs.height = aH;
+            offCtx.drawImage(img,0,0,aW,aH);
+
+            // Координаты отображения на 500×500
+            dW = aW; dH = aH;
+            if(dW>500||dH>500){
+                var r2 = Math.min(500/dW,500/dH);
+                dW = Math.round(dW*r2); dH = Math.round(dH*r2);
+            }
+            dX = Math.round((500-dW)/2);
+            dY = Math.round((500-dH)/2);
+            sX = dW/aW; sY = dH/aH;
+
+            allocBuffers();
+            extractAllChannels();
+            imgLoaded = true;
+            emptyMsg.classList.add('hidden');
+            infoSize.textContent = img.width+' × '+img.height;
+
+            fullUpdate();
+        };
+        img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+}
+
+/* =============================================
+   РАЗДЕЛЕНИЕ КАНАЛОВ
+   ============================================= */
+function extractAllChannels(){
+    var id = offCtx.getImageData(0,0,aW,aH);
+    var px = id.data, len = aW*aH;
+    for(var ch of CHS) grayCache[ch] = new Float64Array(len);
+    var off = {r:0,g:1,b:2};
+    for(var i=0;i<len;i++){
+        grayCache.r[i] = px[i*4];
+        grayCache.g[i] = px[i*4+1];
+        grayCache.b[i] = px[i*4+2];
+    }
+}
+
+/* =============================================
+   БИНАРИЗАЦИЯ: глобальная
+   ============================================= */
+function globalBin(vals, buf, th){
+    var len = vals.length;
+    for(var i=0;i<len;i++){
+        var v = vals[i]>th?255:0;
+        var j=i*4;
+        buf[j]=v; buf[j+1]=v; buf[j+2]=v; buf[j+3]=255;
+    }
+}
+
+/* =============================================
+   БИНАРИЗАЦИЯ: адаптивная (интегральное изображение)
+   ============================================= */
+function buildIntegral(vals){
+    var w=aW, h=aH;
+    var sum=0;
+    for(var x=0;x<w;x++){sum+=vals[x]; integral[x]=sum;}
+    for(var y=1;y<h;y++){
+        sum=0;
+        for(var x=0;x<w;x++){
+            sum+=vals[y*w+x];
+            integral[y*w+x]=sum+integral[(y-1)*w+x];
+        }
+    }
+}
+
+function adaptiveBin(vals, buf, block, C){
+    var w=aW, h=aH, half=Math.floor(block/2);
+    for(var y=0;y<h;y++){
+        for(var x=0;x<w;x++){
+            var x1=Math.max(0,x-half), y1=Math.max(0,y-half);
+            var x2=Math.min(w-1,x+half), y2=Math.min(h-1,y+half);
+            var area=(x2-x1+1)*(y2-y1+1);
+            var s=integral[y2*w+x2];
+            if(x1>0) s-=integral[y2*w+(x1-1)];
+            if(y1>0) s-=integral[(y1-1)*w+x2];
+            if(x1>0&&y1>0) s+=integral[(y1-1)*w+(x1-1)];
+            var mean=s/area;
+            var v=vals[y*w+x]>(mean-C)?255:0;
+            var j=(y*w+x)*4;
+            buf[j]=v; buf[j+1]=v; buf[j+2]=v; buf[j+3]=255;
+        }
+    }
+}
+
+/* =============================================
+   ИНВЕРСИЯ (in-place)
+   ============================================= */
+function invertBuf(buf){
+    var len=buf.length;
+    for(var i=0;i<len;i+=4){
+        buf[i]=255-buf[i];
+        buf[i+1]=255-buf[i+1];
+        buf[i+2]=255-buf[i+2];
+    }
+}
+
+/* =============================================
+   ГРЕЙСКЕЙЛ-БУФЕР для отображения канала
+   ============================================= */
+function buildGrayBuf(ch){
+    var vals=grayCache[ch], len=vals.length;
+    for(var i=0;i<len;i++){
+        var v=vals[i], j=i*4;
+        grayBuf[j]=v; grayBuf[j+1]=v; grayBuf[j+2]=v; grayBuf[j+3]=255;
+    }
+}
+
+/* =============================================
+   ОБРАБОТКА + ДЕКОДИРОВАНИЕ одного канала
+   ============================================= */
+function processChannel(ch, th){
+    if(!grayCache[ch]) return null;
+    if(adaptiveOn){
+        grayVals.set(grayCache[ch]);
+        buildIntegral(grayVals);
+        adaptiveBin(grayVals, binBuf, ADAPT_BLOCK, ADAPT_C);
+    } else {
+        globalBin(grayCache[ch], binBuf, th);
+    }
+    if(inversionOn) invertBuf(binBuf);
+    return jsQR(binBuf, aW, aH);
+}
+
+/* =============================================
+   ПОЛНОЕ ОБНОВЛЕНИЕ (все каналы + debug grid)
+   ============================================= */
+function fullUpdate(){
+    if(!imgLoaded) return;
+    // Декодируем все каналы
+    for(var ch of CHS){
+        chResults[ch] = processChannel(ch, threshold);
+    }
+    // Debug grid
+    renderDebugGrid();
+    // Главный экран (перебинаризуем текущий канал)
+    var ach = selectedCh==='color'?'r':selectedCh;
+    chResults[ach] = processChannel(ach, threshold);
+    renderMain();
+    updateResultUI();
+    updateInfoUI();
+}
+
+/* =============================================
+   БЫСТРОЕ ОБНОВЛЕНИЕ (только главный экран)
+   ============================================= */
+function quickUpdate(){
+    if(!imgLoaded) return;
+    var ach = selectedCh==='color'?'r':selectedCh;
+    chResults[ach] = processChannel(ach, threshold);
+    renderMain();
+    updateResultUI();
+    updateInfoUI();
+}
+
+/* =============================================
+   РЕНДЕР: главный canvas
+   ============================================= */
+function renderMain(){
+    var ctx=mainCtx;
+    ctx.fillStyle='#000';
+    ctx.fillRect(0,0,500,500);
+    if(!imgLoaded) return;
+
+    var ach = selectedCh==='color'?'r':selectedCh;
+
+    if(selectedCh==='color'){
+        // Оригинальное цветное изображение
+        ctx.drawImage(offCvs, dX, dY, dW, dH);
+        // Рамки со всех каналов где найден
+        for(var ch of CHS){
+            if(chResults[ch]&&chResults[ch].location){
+                drawBB(ctx, chResults[ch].location, CH_HEX[ch], ch===ach?4:2);
+            }
+        }
+    } else {
+        // Грейскейл канала (через offscreen)
+        buildGrayBuf(selectedCh);
+        offCtx.putImageData(grayImg,0,0);
+        ctx.drawImage(offCvs, dX, dY, dW, dH);
+        // Рамка + сетка если найден
+        if(chResults[selectedCh]&&chResults[selectedCh].location){
+            var loc = chResults[selectedCh].location;
+            drawBB(ctx, loc, '#44ff44', 4);
+            drawPerspectiveGrid(ctx, loc);
+            canvasFrame.classList.add('glow');
+        } else {
+            canvasFrame.classList.remove('glow');
+        }
+    }
+
+    // Информационный оверлей
+    drawOverlay(ctx);
+}
+
+/* =============================================
+   Bounding Box
+   ============================================= */
+function drawBB(ctx, loc, color, lw){
+    var tl=loc.topLeftCorner, tr=loc.topRightCorner;
+    var br=loc.bottomRightCorner, bl=loc.bottomLeftCorner;
+    ctx.save();
+    ctx.strokeStyle=color;
+    ctx.lineWidth=lw;
+    ctx.lineJoin='round';
+    ctx.shadowColor=color;
+    ctx.shadowBlur=10;
+    ctx.beginPath();
+    ctx.moveTo(dX+tl.x*sX, dY+tl.y*sY);
+    ctx.lineTo(dX+tr.x*sX, dY+tr.y*sY);
+    ctx.lineTo(dX+br.x*sX, dY+br.y*sY);
+    ctx.lineTo(dX+bl.x*sX, dY+bl.y*sY);
+    ctx.closePath();
+    ctx.stroke();
+    // Угловые точки
+    ctx.shadowBlur=0;
+    ctx.fillStyle=color;
+    var pts=[tl,tr,br,bl];
+    for(var p of pts){
+        ctx.beginPath();
+        ctx.arc(dX+p.x*sX, dY+p.y*sY, 3.5, 0, Math.PI*2);
+        ctx.fill();
+    }
+    ctx.restore();
+}
+
+/* =============================================
+   ПЕРСПЕКТИВНАЯ СЕТКА 10×10
+   ============================================= */
+function drawPerspectiveGrid(ctx, loc){
+    var tl=loc.topLeftCorner, tr=loc.topRightCorner;
+    var br=loc.bottomRightCorner, bl=loc.bottomLeftCorner;
+    var n=GRID_N;
+
+    function bilerp(u,v){
+        var tx=tl.x+(tr.x-tl.x)*u, ty=tl.y+(tr.y-tl.y)*u;
+        var bx=bl.x+(br.x-bl.x)*u, by=bl.y+(br.y-bl.y)*u;
+        return {x:dX+(tx+(bx-tx)*v)*sX, y:dY+(ty+(by-ty)*v)*sY};
+    }
+
+    ctx.save();
+    ctx.strokeStyle='rgba(68,255,68,0.35)';
+    ctx.lineWidth=1;
+    ctx.shadowColor='rgba(68,255,68,0.2)';
+    ctx.shadowBlur=3;
+
+    // Горизонтальные линии
+    for(var i=0;i<=n;i++){
+        var v=i/n;
+        ctx.beginPath();
+        for(var j=0;j<=n;j++){
+            var p=bilerp(j/n,v);
+            j===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y);
+        }
+        ctx.stroke();
+    }
+    // Вертикальные линии
+    for(var j=0;j<=n;j++){
+        var u=j/n;
+        ctx.beginPath();
+        for(var i=0;i<=n;i++){
+            var p=bilerp(u,i/n);
+            i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y);
+        }
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
+/* =============================================
+   ИНФОРМАЦИОННЫЙ ОВЕРЛЕЙ
+   ============================================= */
+function drawOverlay(ctx){
+    ctx.save();
+    ctx.font='600 11px "Space Grotesk",sans-serif';
+    ctx.textBaseline='top';
+
+    // Верхний левый — канал
+    var chLabel = selectedCh==='color'?'COLOR':selectedCh.toUpperCase()+' CHANNEL';
+    var chColor = selectedCh==='color'?'rgba(255,255,255,0.5)':CH_HEX[selectedCh];
+    drawLabel(ctx, 8, 8, chLabel, chColor);
+
+    // Нижний левый — порог
+    var thLabel = adaptiveOn?'ADAPTIVE '+ADAPT_BLOCK+'×'+ADAPT_BLOCK:'T: '+threshold;
+    drawLabel(ctx, 8, 500-24, thLabel, 'rgba(68,255,68,0.7)');
+
+    // Нижний правый — размеры
+    var szLabel = aW+'×'+aH;
+    ctx.font='500 10px "Space Grotesk",sans-serif';
+    var tw=ctx.measureText(szLabel).width;
+    drawLabelBg(ctx, 500-tw-16, 500-22, tw+8, 16);
+    ctx.fillStyle='rgba(255,255,255,0.3)';
+    ctx.textAlign='right';
+    ctx.fillText(szLabel, 500-8, 500-19);
+
+    // Если инверсия — индикатор
+    if(inversionOn){
+        drawLabel(ctx, 8, 24, 'INV', 'rgba(232,168,32,0.8)');
+    }
+
+    ctx.restore();
+}
+
+function drawLabel(ctx,x,y,text,color){
+    ctx.save();
+    ctx.font='600 11px "Space Grotesk",sans-serif';
+    ctx.textBaseline='top'; ctx.textAlign='left';
+    var tw=ctx.measureText(text).width;
+    drawLabelBg(ctx,x-2,y-1,tw+8,17);
+    ctx.fillStyle=color;
+    ctx.fillText(text,x+2,y);
+    ctx.restore();
+}
+
+function drawLabelBg(ctx,x,y,w,h){
+    ctx.fillStyle='rgba(0,0,0,0.55)';
+    ctx.fillRect(x,y,w,h);
+}
+
+/* =============================================
+   РЕНДЕР: Debug Grid
+   ============================================= */
+function renderDebugGrid(){
+    if(!imgLoaded) return;
+    var ach = selectedCh==='color'?'r':selectedCh;
+    var vals = grayCache[ach];
+    if(!vals) return;
+
+    var n=DEBUG_TH.length;
+    var gap=4;
+    var labelH=18;
+    var totalW=canvasFrame.clientWidth||500;
+    var thumbW=Math.floor((totalW-(n-1)*gap)/n);
+    var thumbH=Math.round(thumbW*(aH/aW));
+    var totalH=thumbH+labelH;
+
+    debugCvs.width=totalW;
+    debugCvs.height=totalH;
+    debugCvs.style.width=totalW+'px';
+
+    debugCtx.fillStyle='#000';
+    debugCtx.fillRect(0,0,totalW,totalH);
+
+    debugWins=new Array(n).fill(false);
+
+    for(var i=0;i<n;i++){
+        var th=DEBUG_TH[i];
+        var tx=i*(thumbW+gap);
+
+        // Бинаризация
+        if(adaptiveOn){
+            grayVals.set(vals);
+            buildIntegral(grayVals);
+            adaptiveBin(grayVals, binBuf, ADAPT_BLOCK, ADAPT_C);
+        } else {
+            globalBin(vals, binBuf, th);
+        }
+        if(inversionOn) invertBuf(binBuf);
+
+        // Декодирование
+        var res=jsQR(binBuf,aW,aH);
+        var won=!!res;
+        debugWins[i]=won;
+
+        // Отрисовка
+        offCtx.putImageData(binImg,0,0);
+        debugCtx.imageSmoothingEnabled=false;
+        debugCtx.drawImage(offCvs, tx, 0, thumbW, thumbH);
+        debugCtx.imageSmoothingEnabled=true;
+
+        // Рамка победителя
+        if(won){
+            debugCtx.strokeStyle='#44ff44';
+            debugCtx.lineWidth=2;
+            debugCtx.strokeRect(tx,0,thumbW,thumbH);
+        }
+
+        // Подпись
+        debugCtx.font='600 10px "Space Grotesk",sans-serif';
+        debugCtx.textBaseline='top';
+        debugCtx.textAlign='center';
+        debugCtx.fillStyle=won?'#44ff44':'rgba(255,255,255,0.3)';
+        debugCtx.fillText('T:'+th+(won?' \u2713':''), tx+thumbW/2, thumbH+3);
+    }
+}
+
+/* =============================================
+   ОБНОВЛЕНИЕ UI РЕЗУЛЬТАТОВ
+   ============================================= */
+function updateResultUI(){
+    var best=null, bestCh=null;
+    for(var ch of CHS){
+        if(chResults[ch]&&chResults[ch].data){
+            best=chResults[ch].data; bestCh=ch; break;
+        }
+    }
+    if(best){
+        resultBox.textContent=best;
+        resultBox.classList.add('has-data');
+        copyBtn.disabled=false;
+    } else {
+        resultBox.innerHTML='<span style="color:var(--muted)">No data</span>';
+        resultBox.classList.remove('has-data');
+        copyBtn.disabled=true;
+    }
+}
+
+function updateInfoUI(){
+    var ch=selectedCh==='color'?'All':CH_NAMES[selectedCh];
+    infoCh.textContent=ch;
+    var ach=selectedCh==='color'?'r':selectedCh;
+    if(imgLoaded){
+        if(chResults[ach]&&chResults[ach].data){
+            infoStatus.textContent='Found';
+            infoStatus.className='info-value found';
+        } else {
+            infoStatus.textContent='Not found';
+            infoStatus.className='info-value';
+        }
+    } else {
+        infoStatus.textContent='Idle';
+        infoStatus.className='info-value';
+    }
+}
+
+/* =============================================
+   ТОСТ
+   ============================================= */
+var toastTimer=null;
+function showToast(msg){
+    toastEl.textContent=msg;
+    toastEl.classList.add('visible');
+    if(toastTimer) clearTimeout(toastTimer);
+    toastTimer=setTimeout(function(){toastEl.classList.remove('visible')},1600);
+}
+
+/* =============================================
+   ОБРАБОТЧИКИ UI
+   ============================================= */
+// Загрузка файла
+canvasFrame.addEventListener('dblclick',function(){fileInput.click()});
+fileInput.addEventListener('change',function(){if(this.files[0])handleFile(this.files[0]);this.value=''});
+
+// Drag & Drop
+canvasFrame.addEventListener('dragover',function(e){e.preventDefault();this.classList.add('drop-over')});
+canvasFrame.addEventListener('dragleave',function(){this.classList.remove('drop-over')});
+canvasFrame.addEventListener('drop',function(e){
+    e.preventDefault();this.classList.remove('drop-over');
+    var f=e.dataTransfer.files[0];
+    if(f&&f.type.startsWith('image/'))handleFile(f);
+});
+
+// Paste
+document.addEventListener('paste',function(e){
+    var items=e.clipboardData&&e.clipboardData.items;
+    if(!items)return;
+    for(var i=0;i<items.length;i++){
+        if(items[i].type.startsWith('image/')){handleFile(items[i].getAsFile());break;}
+    }
+});
+
+// Каналы
+document.querySelectorAll('.ch-btn').forEach(function(btn){
+    btn.addEventListener('click',function(){
+        selectedCh=this.dataset.ch;
+        document.querySelectorAll('.ch-btn').forEach(function(b){b.classList.remove('active')});
+        this.classList.add('active');
+        if(imgLoaded) fullUpdate();
+    });
+});
+
+// Порог
+threshSlider.addEventListener('input',function(){
+    threshold=parseInt(this.value,10);
+    threshValEl.textContent=threshold;
+    quickUpdate();
+});
+
+// Адаптивный порог
+adaptiveBtn.addEventListener('click',function(){
+    adaptiveOn=!adaptiveOn;
+    this.textContent=adaptiveOn?'ON':'OFF';
+    this.classList.toggle('on',adaptiveOn);
+    threshSlider.classList.toggle('disabled',adaptiveOn);
+    if(imgLoaded) fullUpdate();
+});
+
+// Инверсия
+inversionBtn.addEventListener('click',function(){
+    inversionOn=!inversionOn;
+    this.textContent=inversionOn?'ON':'OFF';
+    this.classList.toggle('on',inversionOn);
+    if(imgLoaded) fullUpdate();
+});
+
+// Зум
+document.getElementById('zoomIn').addEventListener('click',function(){
+    if(zoomIdx<ZOOMS.length-1){zoomIdx++;applyZoom();}
+});
+document.getElementById('zoomOut').addEventListener('click',function(){
+    if(zoomIdx>0){zoomIdx--;applyZoom();}
+});
+document.getElementById('zoomReset').addEventListener('click',function(){
+    zoomIdx=0;applyZoom();
+});
+function applyZoom(){
+    zoomLevel=ZOOMS[zoomIdx];
+    mainCvs.style.transform='scale('+zoomLevel+')';
+    zoomLvlEl.textContent=zoomLevel+'×';
+}
+
+// Копирование
+copyBtn.addEventListener('click',function(){
+    var best=null;
+    for(var ch of CHS){if(chResults[ch]&&chResults[ch].data){best=chResults[ch].data;break;}}
+    if(!best)return;
+    navigator.clipboard.writeText(best).then(function(){showToast('Copied to clipboard')})
+    .catch(function(){showToast('Copy failed')});
+});
+
+// Debug Grid: клик по превью устанавливает порог
+debugCvs.addEventListener('click',function(e){
+    if(!imgLoaded||adaptiveOn)return;
+    var rect=debugCvs.getBoundingClientRect();
+    var x=(e.clientX-rect.left)*(debugCvs.width/rect.width);
+    var n=DEBUG_TH.length;
+    var gap=4;
+    var totalW=debugCvs.width;
+    var thumbW=Math.floor((totalW-(n-1)*gap)/n);
+    for(var i=0;i<n;i++){
+        var tx=i*(thumbW+gap);
+        if(x>=tx&&x<=tx+thumbW){
+            threshold=DEBUG_TH[i];
+            threshSlider.value=threshold;
+            threshValEl.textContent=threshold;
+            quickUpdate();
+            renderDebugGrid();
+            break;
+        }
+    }
+});
+debugCvs.addEventListener('mousemove',function(e){
+    if(!imgLoaded||adaptiveOn){debugCvs.style.cursor='default';return;}
+    var rect=debugCvs.getBoundingClientRect();
+    var x=(e.clientX-rect.left)*(debugCvs.width/rect.width);
+    var n=DEBUG_TH.length,gap=4,totalW=debugCvs.width;
+    var thumbW=Math.floor((totalW-(n-1)*gap)/n);
+    var over=false;
+    for(var i=0;i<n;i++){var tx=i*(thumbW+gap);if(x>=tx&&x<=tx+thumbW){over=true;break;}}
+    debugCvs.style.cursor=over?'pointer':'default';
+});
+
+/* =============================================
+   Проверка jsQR
+   ============================================= */
+if(typeof jsQR!=='function'){
+    emptyMsg.querySelector('p').textContent='Ошибка: jsQR не загружён. Проверьте интернет.';
+}
+
+})();
+</script>
+</body>
+</html>
